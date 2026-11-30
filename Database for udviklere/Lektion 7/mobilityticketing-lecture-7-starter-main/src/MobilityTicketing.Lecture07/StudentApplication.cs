@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Eventing.Reader;
 using System.Runtime.Intrinsics.X86;
 using System.Text.Json;
@@ -293,57 +294,48 @@ public sealed class StudentApplication(
     public async Task<PublishResult> PublishSnapshotAsync(string snapshotId, TimeWindow window,
         CancellationToken ct = default)
     {
-        using var db = CreateContext();
-        var routes = await ReadOverviewAsync(window, ct);
-
-        var validation = ReadSnapshotAsync(snapshotId, ct);
-
-        var publishTime = Clock.GetUtcNow().UtcDateTime;
-        PublishedSnapshot publishableSnapshot = new PublishedSnapshot(snapshotId, window, publishTime, routes);
-
-        try
+        DatabaseSession.RequireText(snapshotId, nameof(snapshotId));
+        window.Validate();
+        return await DatabaseSession.WriteAsync(Connection, "snapshot:" + snapshotId, async db =>
         {
-            if (validation != null)
+            var routes = new List<RouteOverviewDto>();
+            var existing = await db.Set<SnapshotBoard>().FindAsync([snapshotId], ct);
+            if (existing is not null)
             {
-                await DatabaseSession.WriteAsync<PublishedSnapshot>(Connection,
-                "snapshot:" + snapshotId, async db =>
-                {
-                    string jsonData = MakeSnapshotJson(window, routes);
-                    var snapshotBoard = new SnapshotBoard(snapshotId, jsonData);
-                    var publishedSnapshot = new PublishedSnapshot(snapshotId, window, publishTime, routes);
-                    return await Task.FromResult<PublishedSnapshot>(publishedSnapshot);
-                });
-                return await Task.FromResult(PublishResult.Published);
+                if (existing.FromtUtc != window.FromUtc || existing.ToUtc != window.ToUtc)
+                    throw new SnapshotConflictException(snapshotId);
+                routes = await Queries.LazyRouteOverviewQuery.ExecuteAsync(db, existing.FromtUtc, existing.ToUtc, ct);
+                return PublishResult.AlreadyPublished;
             }
-            else
-                return await Task.FromResult(PublishResult.AlreadyPublished);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new ArgumentException($"Error happened during insert into DB for {snapshotId}");
-        }
+
+            var publishTime = Clock.GetUtcNow().UtcDateTime;
+            publishTime = new DateTime(publishTime.Ticks - publishTime.Ticks % 10, DateTimeKind.Utc);
+            var snapshot = new PublishedSnapshot(snapshotId, window, publishTime, routes);
+            db.Set<SnapshotBoard>().Add(new SnapshotBoard
+            {
+                Id = snapshotId,
+                FromtUtc = window.FromUtc,
+                ToUtc = window.ToUtc,
+                snapshotData = JsonSerializer.Serialize(snapshot)
+            });
+            return PublishResult.Published;
+        }, ct, Hooks.BeforePublishCommit);
     }
 
-    public async Task<Contracts.PublishedSnapshot> ReadSnapshotAsync(string snapshotId, CancellationToken ct = default)
+    public async Task<PublishedSnapshot> ReadSnapshotAsync(string snapshotId, CancellationToken ct = default)
     {
         using var db = CreateContext();
 
-        var snapshot = await db.FindAsync<Contracts.PublishedSnapshot>(new object[] { snapshotId }, ct);
+        var snapshot = await db.Set<SnapshotBoard>().AsNoTracking()
+        .Where(snapshot => snapshot.Id == snapshotId)
+        .Select(snapshot => snapshot.snapshotData)
+        .SingleOrDefaultAsync();
 
-        if (snapshot != null)
-            return snapshot;
+        if (snapshot == null)
+            throw new SnapshotNotFoundException(snapshotId);
 
-        throw new ArgumentException($"There is no snapshot for {snapshotId}.");
-    }
-
-    private string MakeSnapshotJson(
-    TimeWindow window,
-    List<RouteOverviewDto> routes)
-    {
-        var snapshot = new { Window = window, Clock.GetUtcNow().UtcDateTime, routes };
-        var snapshotJson = JsonSerializer.Serialize(snapshot);
-        return snapshotJson;
-    }
+        return JsonSerializer.Deserialize<PublishedSnapshot>(snapshot) ?? throw new SnapshotNotFoundException(snapshotId);
+    }    
 
     public LectureDbContext CreateContext()
     {
