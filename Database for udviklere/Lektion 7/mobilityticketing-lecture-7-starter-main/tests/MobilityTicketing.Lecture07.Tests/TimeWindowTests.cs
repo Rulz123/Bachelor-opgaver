@@ -1,5 +1,5 @@
-using MobilityTicketing.Lecture07.Contracts;
 using MobilityTicketing.Lecture07.Diagnostics;
+using MobilityTicketing.Lecture07.Contracts;
 using Xunit;
 
 namespace MobilityTicketing.Lecture07.Tests;

@@ -12,7 +12,7 @@ public partial class LectureDbContext(DbContextOptions<LectureDbContext> options
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<DispatchPlan> DispatchPlans => Set<DispatchPlan>();
     public DbSet<SnapshotBoard> SnapshotBoard => Set<SnapshotBoard>();
-   // public DbSet<Contracts.PublishedSnapshot> PublishedSnapshots => Set<Contracts.PublishedSnapshot>();
+    // public DbSet<Contracts.PublishedSnapshot> PublishedSnapshots => Set<Contracts.PublishedSnapshot>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -59,9 +59,9 @@ public partial class LectureDbContext(DbContextOptions<LectureDbContext> options
             e.ToTable("published_snapshots");
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).HasColumnName("id");
-            e.Property(x => x.FromtUtc).HasColumnName("from_utc");
+            e.Property(x => x.FromUtc).HasColumnName("from_utc");
             e.Property(x => x.ToUtc).HasColumnName("to_utc");
-            e.Property(x => x.snapshotData).HasColumnName("snapshot_data");
+            e.Property(x => x.snapshotData).HasColumnName("snapshot_data").HasColumnType("jsonb");
         });
         ConfigureReadModels(b);
     }

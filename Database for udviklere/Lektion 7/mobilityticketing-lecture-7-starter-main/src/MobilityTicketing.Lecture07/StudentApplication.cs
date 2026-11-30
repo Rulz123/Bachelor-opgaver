@@ -1,15 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Diagnostics.Eventing.Reader;
-using System.Runtime.Intrinsics.X86;
-using System.Text.Json;
-using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
-using Microsoft.VisualBasic;
+using MobilityTicketing.Lecture07.Diagnostics;
 using MobilityTicketing.Lecture07.Contracts;
 using MobilityTicketing.Lecture07.Data;
-using MobilityTicketing.Lecture07.Diagnostics;
+using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace MobilityTicketing.Lecture07;
 
@@ -43,9 +36,7 @@ public sealed class StudentApplication(
     TimeWindow window,
     CancellationToken ct = default)
     {
-        if (window.FromUtc > window.ToUtc)
-            throw new ArgumentException("The start of the time window must not be after its end.");
-
+        window.Validate();
         using var db = CreateContext();
 
         return await db.Routes
@@ -298,15 +289,16 @@ public sealed class StudentApplication(
         window.Validate();
         return await DatabaseSession.WriteAsync(Connection, "snapshot:" + snapshotId, async db =>
         {
-            var routes = new List<RouteOverviewDto>();
             var existing = await db.Set<SnapshotBoard>().FindAsync([snapshotId], ct);
             if (existing is not null)
             {
-                if (existing.FromtUtc != window.FromUtc || existing.ToUtc != window.ToUtc)
+                if (existing.FromUtc != window.FromUtc || existing.ToUtc != window.ToUtc)
                     throw new SnapshotConflictException(snapshotId);
-                routes = await Queries.LazyRouteOverviewQuery.ExecuteAsync(db, existing.FromtUtc, existing.ToUtc, ct);
                 return PublishResult.AlreadyPublished;
             }
+
+            var routes = await ReadOverviewAsync(window, ct);
+            // routes = await Queries.LazyRouteOverviewQuery.ExecuteAsync(db, existing.FromtUtc, existing.ToUtc, ct);
 
             var publishTime = Clock.GetUtcNow().UtcDateTime;
             publishTime = new DateTime(publishTime.Ticks - publishTime.Ticks % 10, DateTimeKind.Utc);
@@ -314,7 +306,7 @@ public sealed class StudentApplication(
             db.Set<SnapshotBoard>().Add(new SnapshotBoard
             {
                 Id = snapshotId,
-                FromtUtc = window.FromUtc,
+                FromUtc = window.FromUtc,
                 ToUtc = window.ToUtc,
                 snapshotData = JsonSerializer.Serialize(snapshot)
             });
@@ -335,7 +327,7 @@ public sealed class StudentApplication(
             throw new SnapshotNotFoundException(snapshotId);
 
         return JsonSerializer.Deserialize<PublishedSnapshot>(snapshot) ?? throw new SnapshotNotFoundException(snapshotId);
-    }    
+    }
 
     public LectureDbContext CreateContext()
     {

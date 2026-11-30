@@ -71,10 +71,11 @@ public abstract class Fixture : IAsyncLifetime
         await c.OpenAsync();
         var names = new List<string>();
         await using (var cmd = new NpgsqlCommand(
-                         "select tablename from pg_tables where schemaname='lab07' order by tablename", c))
+                        "select tablename from pg_tables where schemaname='lab07' order by tablename", c))
         await using (var reader = await cmd.ExecuteReaderAsync())
         {
-            while (await reader.ReadAsync()) names.Add(reader.GetString(0));
+            while (await reader.ReadAsync())
+                names.Add(reader.GetString(0));
         }
 
         var parts = new List<string>();
