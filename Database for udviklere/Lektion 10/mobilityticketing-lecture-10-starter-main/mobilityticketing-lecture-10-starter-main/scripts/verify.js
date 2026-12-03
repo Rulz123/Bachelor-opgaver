@@ -3,5 +3,10 @@
 // Return exactly: PresentMatches, PresentConflicts, or AbsentAtVerification.
 // Compare _id, tripId, status and sourceVersion. Do not query or write here.
 function compareChange(actual, expected) {
-  throw new Error('TODO: compare the successful read with the expected change.');
+  if (actual === null) return 'AbsentAtVerification';
+
+  return ['_id', 'tripId', 'status', 'sourceVersion']
+    .every(field => actual[field] === expected[field])
+    ? 'PresentMatches'
+    : 'PresentConflicts';
 }
