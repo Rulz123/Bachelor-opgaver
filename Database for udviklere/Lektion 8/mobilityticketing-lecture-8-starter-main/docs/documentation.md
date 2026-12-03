@@ -1,153 +1,42 @@
 
-# Lecture 8 – Query optimization evidence
+# Lektion 8 – Queryoptimering: afgangssøgning
 
-## 1. Baseline departure search
+## Uge 44: Resultater og begrænsninger
 
-The original departure query uses a date condition that does not
-directly express a UTC range.
+[candidate.sql](../queries/candidate.sql) bruger en inklusiv start og eksklusiv start på næste dag. Kolonnen er `timestamptz`, mens grænserne casts til `timestamp` uden tidszone; sammenligningen afhænger derfor af sessionens tidszone. Fixture-scriptet sætter tidszonen til UTC, men der er ikke gemt output fra resultatkontrollen. Korrekte UTC-grænser afhænger af, at kørslen bruger UTC.
 
-The baseline execution plans were collected for R-7 and R-0.
-R-7 has 38 scheduled departures on 23 October 2026, while
-R-0 has 991.
+De gemte `EXPLAIN ANALYZE`-planer viser median 7,365 ms for R-7-baseline og 14,196 ms for R-0-baseline. Omskrivningen gav 8,775 ms for R-7 og 8,998 ms for R-0. Ruteindekset gav 1,878 ms for R-7, men 11,779 ms for R-0. Det hjalp altså den selektive R-7-søgning, ikke den større R-0-søgning. Planerne viser fortsat filtrering og sortering. Målinger og rå planer er samlet i [evidence.md](evidence.md).
 
-The baseline plans were inspected for:
-- Rows scanned.
-- Rows removed by filters.
-- Sorting operations.
-- Execution time.
-- Shared buffer hits and reads.
+Ruteindekset fylder 832 kB. [indexes.sql](../queries/indexes.sql) indeholder også et foreslået partielt indeks på `(route_id, scheduled_departure_utc, id)`, men planfiler med `composite` i navnet bruger stadig `index_trips_route`. Den gemte indeksliste viser samme ruteindeks. Måling, størrelse og beslutning om det sammensatte indeks er derfor **ikke dokumenteret**. Indeks medfører lagerplads og ekstra arbejde ved indsættelse, ændring og annullering.
 
-The main optimisation target was reducing the number of rows
-that PostgreSQL must examine and avoiding unnecessary sorting.
+[partition-plans.txt](partition-plans.txt) viser 40.889 valideringer i oktober i både almindelig tabel og månedspartitioneret tabel. Oktoberforespørgslen læser kun oktoberpartitionen, men den målte partitionerede plan tog 5,222 ms og 261 shared hits mod 4,511 ms og 198 hits for den almindelige tabel. Partition pruning gav altså ikke en målt hastighedsgevinst i denne kørsel. Billet 100 har 12 historikrækker i begge tabeller, og sammenligningen finder 0 forskelle; opslaget læser alle tre partitioner, fordi filteret ikke bruger partitionens datokolonne. De målte planer tog 3,673 ms med partitioner og 3,737 ms uden, med henholdsvis 766 og 765 hits. Det er ikke belæg for en væsentlig gevinst ved billetopslag. Månedspartitionering kan stadig lette retention og sletning af gamle måneder.
 
-## 2. UTC range rewrite
+Valg af indeks og AI-prompt er **ikke dokumenteret**. Resultatkontrollen nævnes i de eksisterende noter, men råt `check`-output er ikke gemt. Se [evidence.md](evidence.md) for præcise målerækker og åbne punkter.
 
-The date condition was rewritten using an inclusive lower
-boundary and exclusive upper boundary.
+## 1. Baseline for afgangssøgning
 
-This ensures that trips at midnight at the beginning of
-23 October are included, while trips at midnight on
-24 October are excluded.
+Baselineforespørgslen finder afgange på rute og dato. Den målte fixture har 38 planlagte afgange på R-7 og 991 på R-0 den 23. oktober 2026.
 
-The supplied route, status, ordering and limit conditions
-were preserved.
+## 2. UTC-interval og resultatkontrol
 
-The check command passed for both routes, including the
-complete-day comparisons.
+Det halvåbne interval medtager midnat ved dagens start og udelukker midnat næste dag. De gemte planer viser, at omskrivningen alene ikke fjernede sekventiel scanning eller sortering. R-7-planen fjernede 119.970 rækker med filter i baseline; R-0-planen viser 991 matchende ture. Der er ikke gemt råt output fra `check`, som sammenligner søgeresultater og heldagsantal.
 
-### Before and after
+## 3. Indeksforsøg
 
-[Describe the actual differences between the baseline
-and rewritten execution plans.]
+Det målte ruteindeks reducerede R-7-medianen fra 7,365 ms til 1,878 ms og skiftede planen til bitmap scan. Filtrering og sortering blev ikke fjernet. For R-0 brugte PostgreSQL fortsat sekventiel scanning; medianen var 11,779 ms mod 8,998 ms for omskrivningen uden ruteindeks. Se [evidence.md](evidence.md) for intervaller og bufferdata. Det foreslåede sammensatte, partielle indeks har ingen verificerbar måling i de gemte filer.
 
-## 3. Index experiments
+## 4. Vedligeholdelsesomkostninger
 
-### Route-only index
+Et ekstra indeks bruger lagerplads og skal vedligeholdes, når relevante afgange indsættes, flyttes eller annulleres. Den gemte størrelse på 832 kB gælder alene ruteindekset. Størrelse og skriveomkostning for det sammensatte indeks er ikke målt.
 
-The first candidate was an index on route_id.
+## 5. Partitionering
 
-This helps PostgreSQL locate trips belonging to a particular
-route. However, the database may still need to filter by
-departure time and status and sort the results.
+Planerne i [partition-plans.txt](partition-plans.txt) viser, at månedsfilteret kun læser oktoberpartitionen, mens billet-id-opslaget læser september, oktober og november. Resultaterne er ens: 40.889 oktoberhændelser, 12 rækker for billet 100 og 0 forskelle i historikrækker. Den almindelige tabel var hurtigere for oktobertællingen (4,511 ms mod 5,222 ms); billetopslagene lå tæt (3,737 ms uden partitioner, 3,673 ms med). Månedspartitionering kan lette retention, men de gemte målinger viser ikke en klar læsegevinst.
 
-[Insert measured results and plan observations.]
+## 6. Indeksvalg
 
-### Composite partial index
+Endeligt indeksvalg: **Ikke dokumenteret**. Ruteindekset hjalp R-7, men ikke R-0. Der er ikke evidens for at vælge det sammensatte indeks, fordi de relevante planer og størrelsesoplysninger mangler. AI-prompt og vurdering af et forslag er heller ikke gemt.
 
-The second candidate was:
+## 7. Konklusion
 
-```sql
-CREATE INDEX index_trips_route_departure_status
-ON lab08.trips
-(route_id, scheduled_departure_utc, id)
-WHERE status = 'Scheduled';
-```
-
-This index supports route filtering, departure-time filtering
-and ordering. The partial condition excludes trips that
-are not scheduled.
-
-[Insert measured results and plan observations.]
-
-## 4. Index maintenance costs
-
-The composite index requires additional storage.
-
-When a trip is inserted, PostgreSQL must maintain the index
-if the trip is scheduled.
-
-When a scheduled departure is rescheduled, the relevant
-index entry must be updated.
-
-When a trip is cancelled, it no longer satisfies the partial
-index condition, so its index entry must be removed.
-
-The index therefore improves reads at the cost of additional
-write operations, storage and maintenance.
-
-## 5. Partitioning
-
-The partitioning experiment compared an ordinary validation
-table with a table partitioned by month.
-
-Expected results:
-- October: 40,889 validation events.
-- Ticket 100: 12 validation events.
-- Different ticket-history rows: 0.
-
-### October report
-
-The report filters using the validation timestamp.
-PostgreSQL can therefore prune partitions and access only
-the October partition.
-
-### Ticket history
-
-The ticket-history query filters using ticket ID instead
-of the partition key.
-
-PostgreSQL cannot eliminate the other monthly partitions
-using the ticket ID alone. It needs to examine the relevant
-September, October and November partitions.
-
-### Partitioning recommendation
-
-Monthly partitioning is useful for monthly reporting and
-retention management.
-
-It allows old months to be removed efficiently by dropping
-or detaching partitions.
-
-However, it provides less benefit for ticket-history
-lookups that need records from multiple months.
-
-## 6. Final recommendation
-
-Index selected:
-[Insert chosen index.]
-
-Rejected alternative:
-[Insert rejected index and explain why.]
-
-Evidence:
-[Compare execution time, buffers, sorting and index size.]
-
-Main trade-off:
-The selected index improves departure searches but adds
-storage and write-maintenance overhead.
-
-## 7. Conclusion
-
-The experiments demonstrate that query optimisation depends on both query structure and index design.
-
-The original departure query used sequential scans and removed more than 119,000 rows through filtering. Rewriting the date condition as a UTC range made the query more suitable for index usage and improved the R-0 execution time.
-
-The route-only index significantly improved the R-7 search, reducing median execution time from 7.365 ms to 1.878 ms. However, it did not eliminate filtering or sorting, and PostgreSQL continued to use a sequential scan for R-0.
-
-A composite index was therefore investigated to support route filtering, departure-time filtering and ordering while including only scheduled trips.
-
-The partitioning experiment showed that monthly partitioning successfully reduced the October report to the October partition. However, ticket-history queries accessed all three monthly partitions because ticket ID was not the partition key.
-
-Monthly partitioning is therefore more attractive for reporting and historical data retention than for ticket-history lookups in this workload.
-
-The final index recommendation should be based on the measured composite-index results, considering execution time, buffer usage, index size and write-maintenance costs.
+De gemte resultater viser, at intervalskrivning og indeksvalg påvirker planerne. Ruteindekset gav en lavere målt R-7-median, men R-0 brugte fortsat sekventiel scanning. Oktoberpartitionen blev valgt alene, men planen var langsommere end den almindelige tabel. Rå kontroloutput, måling af det sammensatte indeks og et endeligt indeksvalg er ikke dokumenteret.

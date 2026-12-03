@@ -17,7 +17,7 @@ Do not assume that agreement with my implementation proves it is correct.
 
 Here are my schema, function and experiment results:
 
-[Paste schema, final book.sql and relevant A/B output here.]
+Det gemte review indeholder ikke schema, `book.sql` eller råt A/B-output. Reviewteksten nedenfor er bevaret, men det foreslåede REPEATABLE READ-forsøg er ikke dokumenteret som kørt.
 
 ## AI review — Potential weakness
 

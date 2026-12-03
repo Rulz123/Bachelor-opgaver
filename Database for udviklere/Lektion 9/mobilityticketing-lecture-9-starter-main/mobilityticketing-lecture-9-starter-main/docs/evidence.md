@@ -1,6 +1,16 @@
 Lecture 9 — MobilityTicketing
 Evidence and experiment log
 
+## Uge 45: Sammenfatning
+
+[lab09.book](../sql/book.sql) opdaterer tælleren betinget på `Scheduled` og ledig kapacitet og indsætter bookingen i samme transaktion. Funktionen committer ikke selv. `request_id` er unik: samme id og samme data returnerer den eksisterende booking, mens andre data afvises. En indre exception-blok ruller tællerændringen tilbage ved en unikhedskonflikt; dette erstatter ikke klientens håndtering af alle samtidighedsfejl.
+
+[Varianterne](../sql/variants/) sammenligner rækkelås, tabellås, advisory-lås og en optimistisk kontrol af den tidligere tæller. Advisory-låse kræver, at deltagerne følger samme låseregel; optimistisk kontrol bruger ingen versionskolonne og kan overse en værdi, der ændres tilbage. UPDATE tager stadig rækkelås. Deadlock (`40P01`) og serialiseringsfejl (`40001`) kræver rollback og genforsøg af hele transaktionen; automatisk klient-retry er ikke implementeret her.
+
+Noterne nedenfor beskriver et usikkert READ COMMITTED-forløb med to bookinger og tæller 1 samt REPEATABLE READ- og SERIALIZABLE-forsøg med observeret `40001`, én booking og én reserveret plads. De beskriver også gentagelse af samme request-id. Rå konsoloutput er ikke gemt, og flere låse- og deadlockforsøg har tomme resultatfelter; de kan ikke bruges som målte resultater.
+
+[AI-reviewet](AIReview.md) foreslår et A/B-forsøg med identiske requests under REPEATABLE READ og forudsiger `40001`. Resultatfelterne for netop dette forsøg er tomme: forslaget er **ikke dokumenteret som afprøvet eller bekræftet**. Det er et andet forsøg end isolationsforsøgene nedenfor.
+
 Database: PostgreSQL 17
 Database name: mobility_l09
 Schema: lab09
@@ -134,7 +144,7 @@ Long transactions therefore increase waiting time for passengers booking the sam
 
 A commits and A rolls back experiments were performed.
 
-Actual booking counts and SQLSTATEs: [Insert observed results.]
+Faktiske bookingantal og SQLSTATE'er: **Ikke dokumenteret**.
 
 3.2 Table lock
 
@@ -158,7 +168,7 @@ This reduces concurrency compared with row-level locking.
 
 A commits and A rolls back experiments were performed.
 
-Actual waiting and final results: [Insert observed results.]
+Faktisk ventetid og slutresultat: **Ikke dokumenteret**.
 
 3.3 Transaction advisory lock
 
@@ -194,7 +204,7 @@ An unsafe path that does not acquire the advisory lock can bypass the advisory-l
 
 Updates still take their normal PostgreSQL row locks.
 
-Actual waiting, errors and final results: [Insert observed results.]
+Faktisk ventetid, fejl og slutresultater: **Ikke dokumenteret**.
 
 3.4 Deadlock experiment
 
@@ -226,7 +236,7 @@ Explanation
 
 After a deadlock, the application should roll back and retry the entire transaction, not simply repeat the failed statement.
 
-Actual victim session and output: [Insert observed result.]
+Faktisk offer-session og output: **Ikke dokumenteret**.
 
 Task 4 — Optimistic concurrency check
 Implementation
@@ -272,7 +282,7 @@ A performed its update but subsequently rolled back.
 
 B then attempted its optimistic update.
 
-Actual result: [Insert observed result.]
+Faktisk resultat: **Ikke dokumenteret**.
 
 The experiment demonstrates that optimistic checks do not eliminate locking. UPDATE statements still acquire row locks.
 
@@ -525,7 +535,7 @@ Command:
 
 docker compose exec -T postgres bash /lab/run.sh check
 
-Observed output: [Paste actual check output here.]
+Råt output fra `check`: **Ikke dokumenteret**.
 
 The supplied checks cover:
 
@@ -600,19 +610,19 @@ Actual experiment
 
 Status: [Complete after running the proposed A/B experiment.]
 
-A's booking ID: [Insert result.]
+A's booking-id: **Ikke dokumenteret**.
 
-B's first-attempt error and SQLSTATE: [Insert result.]
+B's fejl og SQLSTATE ved første forsøg: **Ikke dokumenteret**.
 
-B's retry booking ID: [Insert result.]
+B's booking-id ved genforsøg: **Ikke dokumenteret**.
 
-Final booking count: [Insert result.]
+Endeligt bookingantal: **Ikke dokumenteret**.
 
-Final reserved-seat count: [Insert result.]
+Endeligt antal reserverede pladser: **Ikke dokumenteret**.
 
 Acceptance or rejection
 
-[Explain whether the experiment supported the AI's concern.]
+Om forsøget understøttede AI-reviewets bekymring: **Ikke dokumenteret; forsøgets resultatfelter er tomme**.
 
 The distinction is that a serialization failure does not automatically mean the booking function is incorrect. It means the calling application must handle transaction retries appropriately.
 
@@ -622,7 +632,7 @@ The AI review identified that idempotency handling and serialization retry handl
 
 The unique request constraint protects against duplicate booking records. The conditional update protects capacity. Transaction retry handling remains the application's responsibility when PostgreSQL reports SQLSTATE 40001.
 
-The completed experiments provide evidence for the tested concurrency scenarios. They do not prove that every possible concurrent workload or multi-row business rule is safe.
+De eksisterende noter beskriver enkelte samtidighedsforsøg, men rå sessionoutput mangler flere steder. De dokumenterer derfor ikke alle mulige samtidige forløb eller forretningsregler på tværs af flere rækker.
 
 Overall conclusion
 
@@ -642,4 +652,4 @@ The final booking function combines conditional capacity protection with request
 
 The AI review highlighted the importance of distinguishing database correctness from application retry behaviour.
 
-Final assessment: The implementation meets the tested booking requirements, subject to completing the outstanding evidence entries and confirming the supplied checks and Task 7 experiment.
+Afsluttende vurdering: Koden indeholder betinget kapacitetskontrol og request-idempotens. Råt output fra `check`, flere låseforsøg og AI-reviewets foreslåede Task 7-forsøg er **ikke dokumenteret**; derfor kan alle krav ikke erklæres verificeret ud fra denne evidence-fil.

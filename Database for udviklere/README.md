@@ -1,6 +1,21 @@
 Git hash:b4abfbd35bf0097eb6bfa2c4af431a082154c227
 Repo link: https://github.com/Rulz123/Bachelor-opgaver/tree/Nichlas/Database%20for%20udviklere
 
+Kodegrundlag: Nichlas, commit `e02c8f32a619cea9e86121ff28313a5bfa4883ed`.
+
+## Uger 40–45
+
+| Kalenderuge | Lektion | Emne |
+| --- | --- | --- |
+| 40 | [5](Lektion%205/mobilityticketing-lecture-5-starter-main/mobilityticketing-lecture-5-starter-main/README.md) | MongoDB: rejsesøgning |
+| 41 | [6](Lektion%206/mobilityticketing-lecture-6-starter-main/mobilityticketing-lecture-6-starter-main/README.md) | Redis: cache af rejsesøgning |
+| 42 | – | Efterårsferie |
+| 43 | [7](Lektion%207/mobilityticketing-lecture-7-starter-main/docs/design.md) | Databasedesign: ruteoversigt |
+| 44 | [8](Lektion%208/mobilityticketing-lecture-8-starter-main/docs/documentation.md) | Queryoptimering: afgangssøgning |
+| 45 | [9](Lektion%209/mobilityticketing-lecture-9-starter-main/mobilityticketing-lecture-9-starter-main/docs/evidence.md) | Transaktioner: den sidste plads |
+
+Opgaverne er sammenholdt med den lokale Moodle-eksport `DBD_PBSWe26_O_1795686257.zip`: lektion 5–9 (511339, 512023, 516194, 518732 og 520613).
+
 
 How to find the work and run it:
 
